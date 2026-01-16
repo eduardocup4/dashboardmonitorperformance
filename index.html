@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JELB | Strategic HR Analytics Console</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { DEFAULT: '#0059FF', dark: '#0044CC', light: '#E6F0FF' },
+            slate: { 850: '#151e2e', 900: '#0f172a' }
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/17.0.2/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/17.0.2/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prop-types/15.8.1/prop-types.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.1.12/Recharts.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/6.26.0/babel.min.js"></script>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body { background-color: #F8FAFC; font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+    /* Estilos para impresión PDF oculta */
+    #pdf-report-container { position: fixed; top: -10000px; left: -10000px; width: 210mm; min-height: 297mm; background: white; }
+    .page-break { page-break-after: always; min-height: 297mm; position: relative; padding: 40px; }
+    
+    /* Loader inicial */
+    #loader { position: fixed; inset: 0; background: white; z-index: 9999; display: flex; justify-content: center; align-items: center; flex-direction: column; }
+    .spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #0059FF; border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <p style="margin-top: 20px; font-family: sans-serif; color: #666; font-size: 14px;">Cargando JELB Analytics...</p>
+  </div>
+
+  <div id="root"></div>
+  <div id="pdf-report-container"></div>
+
+  <script>
+    window.onerror = function(msg, url, line, col, error) {
+      const loader = document.getElementById('loader');
+      if(loader) loader.style.display = 'none';
+      
+      const div = document.createElement("div");
+      div.style.cssText = "position:fixed; top:0; left:0; width:100%; padding:20px; background:#FEF2F2; color:#991B1B; font-family:sans-serif; z-index:10000; border-bottom:2px solid #DC2626;";
+      div.innerHTML = `<strong>⚠️ Error del Sistema:</strong> ${msg} <br><small>Línea: ${line}</small><br><br>Intenta abrir este archivo en Chrome o Edge. Si usas Safari local, a veces bloquea scripts.`;
+      document.body.appendChild(div);
+      return false;
+    };
+  </script>
+
+  <script type="text/babel">
+    // Ocultar loader cuando React monta
+    setTimeout(() => {
+      const loader = document.getElementById('loader');
+      if(loader) loader.style.display = 'none';
+    }, 1500);
+
+    const { useState, useEffect } = React;
+    const { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar, Cell } = Recharts;
+
+    // --- DATOS REALES (AUDITORÍA JELB) ---
+    const KPI_DATA = {
+      headcount: 200,
+      payroll: "$15.3M",
+      savings: "$1.79M",
+      toxicCost: "$1.0M"
+    };
+
+    const EMPLOYEES = [
+      // Estrellas (Top Talent)
+      { id: 1, name: "Shannon Gray", role: "Marketing Mgr", dept: "Mkt", prod: 97, feed: 4.7, cat: "star" },
+      { id: 2, name: "Michelle Perez", role: "Sr. Creative", dept: "Mkt", prod: 93, feed: 4.9, cat: "star" },
+      { id: 3, name: "Danielle Rodriguez", role: "Sales Lead", dept: "Sales", prod: 93, feed: 4.3, cat: "star" },
+      { id: 4, name: "James Lee", role: "HR BP", dept: "HR", prod: 89, feed: 4.3, cat: "star" },
+      // Riesgo (Flight Risk)
+      { id: 5, name: "Patrick Manning", role: "Sr. HR Specialist", dept: "HR", prod: 98, feed: 1.2, cat: "risk" },
+      { id: 6, name: "Autumn Taylor", role: "Mkt Lead", dept: "Mkt", prod: 97, feed: 1.0, cat: "risk" },
+      { id: 7, name: "Joseph Friedman", role: "Fin. Analyst", dept: "Fin", prod: 90, feed: 3.7, cat: "risk" },
+      // Tóxicos (Lista Roja)
+      { id: 8, name: "Melissa Galvan", role: "Sales Rep", dept: "Sales", prod: 3, feed: 1.8, cat: "toxic", cost: "$118k", tenure: 13 },
+      { id: 9, name: "Lori Garcia", role: "Finance Mgr", dept: "Fin", prod: 10, feed: 1.5, cat: "toxic", cost: "$100k", tenure: 27 },
+      { id: 10, name: "Tracy Figueroa", role: "HR Generalist", dept: "HR", prod: 10, feed: 1.1, cat: "toxic", cost: "$92k", tenure: 22 },
+      // Relleno visual
+      { id: 11, name: "Emp A", dept: "IT", prod: 55, feed: 3.2, cat: "normal" },
+      { id: 12, name: "Emp B", dept: "Sales", prod: 48, feed: 2.8, cat: "normal" },
+      { id: 13, name: "Emp C", dept: "Fin", prod: 42, feed: 3.0, cat: "normal" },
+      { id: 14, name: "Emp D", dept: "IT", prod: 60, feed: 3.5, cat: "normal" },
+    ];
+
+    const WATERFALL_DATA = [
+      { name: "Masa Actual", value: 15.3, fill: "#94A3B8" },
+      { name: "Ahorro Tóxico", value: -1.0, fill: "#EF4444" },
+      { name: "Ahorro Bajo Rend.", value: -0.8, fill: "#F59E0B" },
+      { name: "Base Optimizada", value: 13.5, fill: "#0059FF" }
+    ];
+
+    // --- GENERADOR PDF (LÓGICA CONSULTORÍA) ---
+    const generatePDF = async (setLoading) => {
+      setLoading(true);
+      try {
+        const ReportTemplate = () => (
+          <div className="font-sans text-slate-800 bg-white">
+            {/* PAGINA 1: PORTADA */}
+            <div className="page-break flex flex-col justify-between bg-slate-900 text-white p-12">
+              <div className="mt-20">
+                <div className="w-24 h-2 bg-blue-600 mb-8"></div>
+                <h1 className="text-6xl font-bold mb-4">AUDITORÍA DE<br/>CAPITAL HUMANO</h1>
+                <p className="text-xl text-gray-400 tracking-widest">INFORME ESTRATÉGICO Q1 2026</p>
+              </div>
+              <div className="border-t border-gray-700 pt-8 grid grid-cols-2">
+                <div>
+                  <p className="text-gray-500 uppercase text-xs">Preparado por</p>
+                  <p className="font-bold text-lg">Julio Eduardo Loayza Beltrán</p>
+                  <p className="text-blue-500">HR Analytics Consultant</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-gray-500 uppercase text-xs">Confidencialidad</p>
+                  <p className="font-bold">ESTRICTA</p>
+                </div>
+              </div>
+            </div>
+
+            {/* PAGINA 2: PLAN DE ACCIÓN */}
+            <div className="page-break p-12 bg-white">
+              <h2 className="text-2xl font-bold text-slate-900 border-b pb-4 mb-8">Diagnóstico & Plan de Acción</h2>
+              
+              <div className="grid grid-cols-2 gap-8 mb-8">
+                <div className="bg-gray-50 p-6 rounded border">
+                  <p className="text-xs uppercase font-bold text-gray-500">Ahorro Identificado</p>
+                  <p className="text-4xl font-bold text-green-600">$1.79M</p>
+                  <p className="text-sm mt-2">Mediante desvinculación de perfiles tóxicos y bajo rendimiento.</p>
+                </div>
+                <div className="bg-gray-50 p-6 rounded border">
+                  <p className="text-xs uppercase font-bold text-gray-500">Ineficiencia</p>
+                  <p className="text-4xl font-bold text-red-600">46.8%</p>
+                  <p className="text-sm mt-2">Productividad actual vs 60% Benchmark.</p>
+                </div>
+              </div>
+
+              <h3 className="font-bold text-lg mb-4 text-red-600">⚠️ Lista Roja: Pasivos Tóxicos (Acción Inmediata)</h3>
+              <table className="w-full text-sm border mb-8">
+                <thead className="bg-gray-100 font-bold text-xs uppercase">
+                  <tr><th className="p-2 text-left">Empleado</th><th className="p-2">Antigüedad</th><th className="p-2 text-right">Costo Anual</th></tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b"><td className="p-2">Melissa Galvan</td><td className="p-2">13 años</td><td className="p-2 text-right font-mono">$118,466</td></tr>
+                  <tr className="border-b"><td className="p-2">Lori Garcia</td><td className="p-2">27 años</td><td className="p-2 text-right font-mono">$100,719</td></tr>
+                  <tr className="border-b"><td className="p-2">Tracy Figueroa</td><td className="p-2">22 años</td><td className="p-2 text-right font-mono">$92,915</td></tr>
+                </tbody>
+              </table>
+
+              <div className="bg-blue-50 p-4 border-l-4 border-blue-600 text-sm text-slate-700">
+                <strong>Recomendación JELB:</strong> Ejecutar salidas negociadas en Q1 y reinvertir el 60% del ahorro en retención de Talento Crítico (Patrick Manning, Shannon Gray).
+              </div>
+            </div>
+          </div>
+        );
+
+        const container = document.getElementById('pdf-report-container');
+        ReactDOM.render(<ReportTemplate />, container);
+        await new Promise(r => setTimeout(r, 1500)); // Esperar renderizado
+
+        const doc = new jspdf.jsPDF('p', 'mm', 'a4');
+        const pages = container.querySelectorAll('.page-break');
+        
+        for (let i = 0; i < pages.length; i++) {
+          if (i > 0) doc.addPage();
+          const canvas = await html2canvas(pages[i], { scale: 2, useCORS: true });
+          doc.addImage(canvas.toDataURL('image/jpeg', 1.0), 'JPEG', 0, 0, 210, 297);
+        }
+
+        doc.save('Informe_Estrategico_JELB_Q1.pdf');
+        ReactDOM.unmountComponentAtNode(container);
+      } catch (e) {
+        alert("Error generando PDF: " + e.message);
+      }
+      setLoading(false);
+    };
+
+    // --- COMPONENTES UI ---
+    const KpiCard = ({ title, value, sub, icon, color }) => (
+      <div className={`bg-white p-6 rounded-xl border-l-4 border-${color}-500 shadow-sm hover:shadow-md transition-shadow`}>
+        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{title}</p>
+        <h3 className="text-3xl font-bold text-slate-800 mt-1">{value}</h3>
+        <p className={`text-xs mt-2 font-medium ${sub.includes('Disponible') ? 'text-green-600' : 'text-gray-500'}`}>{sub}</p>
+      </div>
+    );
+
+    const Modal = ({ isOpen, onClose, title, children }) => {
+      if (!isOpen) return null;
+      return (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-fade-in">
+            <div className="p-6 border-b flex justify-between items-center sticky top-0 bg-white">
+              <h3 className="font-bold text-lg text-slate-800">{title}</h3>
+              <button onClick={onClose} className="text-gray-400 hover:text-red-500 text-xl">✕</button>
+            </div>
+            <div className="p-6">{children}</div>
+          </div>
+        </div>
+      );
+    };
+
+    // --- APP PRINCIPAL ---
+    const App = () => {
+      const [loadingPdf, setLoadingPdf] = useState(false);
+      const [modal, setModal] = useState({ open: false, content: null, title: '' });
+
+      const handleStayInterview = (emp) => {
+        setModal({
+          open: true,
+          title: `Guía de Retención: ${emp.name}`,
+          content: (
+            <div className="space-y-4">
+              <div className="bg-orange-50 p-4 border-l-4 border-orange-500 text-sm">
+                <p className="font-bold text-orange-800">⚠️ Riesgo Crítico de Fuga</p>
+                <p>Este empleado tiene alta productividad ({emp.prod}%) pero satisfacción crítica ({emp.feed}/5).</p>
+              </div>
+              <h4 className="font-bold text-slate-800">Script Sugerido (CEO Level)</h4>
+              <ul className="list-disc pl-5 text-sm text-gray-600 space-y-2">
+                <li>"He notado tu impacto en los resultados de {emp.dept}, pero también siento que algo te preocupa. ¿Hablemos francamente?"</li>
+                <li>"¿Qué es lo único que cambiarías de tu rol actual si tuvieras mi poder por un día?"</li>
+                <li>"¿Sientes que tienes las herramientas para crecer aquí?"</li>
+              </ul>
+              <div className="mt-6 flex justify-end gap-2">
+                <button onClick={() => setModal({open:false})} className="px-4 py-2 border rounded text-sm">Cerrar</button>
+                <button className="px-4 py-2 bg-blue-600 text-white rounded text-sm font-bold shadow hover:bg-blue-700">Agendar 1:1</button>
+              </div>
+            </div>
+          )
+        });
+      };
+
+      const handleToxicList = () => {
+        setModal({
+          open: true,
+          title: 'Plan de Desvinculación (Pasivos Tóxicos)',
+          content: (
+            <div>
+              <p className="text-sm text-gray-600 mb-4">Los siguientes empleados representan un costo de <strong>$1.0M anuales</strong> con retorno negativo. Se recomienda iniciar plan de salida.</p>
+              <table className="w-full text-sm border">
+                <thead className="bg-gray-100 font-bold text-xs uppercase text-gray-500">
+                  <tr><th className="p-2 text-left">Nombre</th><th className="p-2">Antigüedad</th><th className="p-2 text-right">Costo</th></tr>
+                </thead>
+                <tbody>
+                  {EMPLOYEES.filter(e => e.cat === 'toxic').map(e => (
+                    <tr key={e.id} className="border-b">
+                      <td className="p-2 font-bold text-slate-700">{e.name}</td>
+                      <td className="p-2 text-gray-500">{e.tenure} años</td>
+                      <td className="p-2 text-right font-mono text-red-600">{e.cost}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="w-full mt-4 bg-slate-900 text-white py-3 rounded font-bold hover:bg-black transition-colors">
+                Generar Documentación Legal
+              </button>
+            </div>
+          )
+        });
+      };
+
+      return (
+        <div className="min-h-screen pb-12">
+          {/* HEADER */}
+          <header className="bg-white/90 backdrop-blur border-b sticky top-0 z-40">
+            <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-blue-600 text-white rounded-lg flex items-center justify-center font-bold shadow-lg shadow-blue-500/30">JE</div>
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900 leading-none">JELB <span className="text-blue-600">Analytics</span></h1>
+                  <p className="text-[10px] uppercase font-bold text-gray-400 tracking-widest">Strategic Dashboard</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="text-right hidden md:block">
+                  <p className="text-xs font-bold text-slate-900">Julio Eduardo Loayza B.</p>
+                  <p className="text-[10px] text-gray-500">CHRO</p>
+                </div>
+                <button onClick={() => generatePDF(setLoadingPdf)} disabled={loadingPdf} className="bg-slate-900 text-white px-4 py-2 rounded text-xs font-bold hover:bg-slate-800 transition-colors flex items-center gap-2">
+                  {loadingPdf ? 'Generando...' : '📄 Informe Ejecutivo'}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+            {/* KPI GRID */}
+            <h2 className="text-2xl font-bold text-slate-900">Panorama Financiero Q1</h2>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <KpiCard title="Headcount" value={KPI_DATA.headcount} sub="Plantilla Estable" color="slate" />
+              <KpiCard title="Masa Salarial" value={KPI_DATA.payroll} sub="Carga Anual" color="blue" />
+              <div onClick={handleToxicList} className="cursor-pointer">
+                <KpiCard title="Pasivos Tóxicos" value={KPI_DATA.toxicCost} sub="⚠️ 10 Perfiles (Click Ver)" color="red" />
+              </div>
+              <KpiCard title="Ahorro Potencial" value={KPI_DATA.savings} sub="↗ Disponible para Inversión" color="green" />
+            </div>
+
+            {/* CHARTS */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 bg-white p-6 rounded-xl border shadow-sm">
+                <h3 className="font-bold text-slate-800 mb-4">Matriz de Talento 9-Box</h3>
+                <div className="h-[300px]">
+                  <ResponsiveContainer>
+                    <ScatterChart margin={{top:10, right:10, bottom:10, left:0}}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis type="number" dataKey="feed" domain={[0,5]} tick={{fontSize:10}} label={{value:'Cultura', position:'insideBottom', offset:-5}} />
+                      <YAxis type="number" dataKey="prod" domain={[0,100]} tick={{fontSize:10}} label={{value:'KPIs', angle:-90, position:'insideLeft'}} />
+                      <Tooltip cursor={{strokeDasharray:'3 3'}} content={({active, payload}) => {
+                        if (active && payload && payload.length) {
+                          const d = payload[0].payload;
+                          return <div className="bg-white p-2 border shadow text-xs font-bold">{d.name} ({d.cat})</div>;
+                        }
+                        return null;
+                      }}/>
+                      <Scatter data={EMPLOYEES} fill="#8884d8">
+                        {EMPLOYEES.map((e, i) => (
+                          <Cell key={i} fill={e.cat === 'star' ? '#2563EB' : e.cat === 'risk' ? '#F59E0B' : e.cat === 'toxic' ? '#DC2626' : '#CBD5E1'} />
+                        ))}
+                      </Scatter>
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-xl border shadow-sm flex flex-col">
+                <h3 className="font-bold text-slate-800 mb-2">Optimización Nómina</h3>
+                <p className="text-xs text-gray-500 mb-4">Estrategia de Cascada Financiera</p>
+                <div className="flex-1 min-h-[200px]">
+                   <ResponsiveContainer>
+                     <BarChart data={WATERFALL_DATA}>
+                       <CartesianGrid strokeDasharray="3 3" vertical={false}/>
+                       <XAxis dataKey="name" tick={{fontSize:9}} interval={0} />
+                       <Tooltip />
+                       <Bar dataKey="value">
+                         {WATERFALL_DATA.map((e,i) => <Cell key={i} fill={e.fill}/>)}
+                       </Bar>
+                     </BarChart>
+                   </ResponsiveContainer>
+                </div>
+                <div className="text-center mt-2 bg-blue-50 text-blue-800 text-xs py-1 rounded">Objetivo: $13.5M</div>
+              </div>
+            </div>
+
+            {/* LISTA RIESGO */}
+            <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
+              <div className="p-6 border-b flex justify-between">
+                <h3 className="font-bold text-slate-800">⚠️ Riesgo de Fuga (Top Talent)</h3>
+                <span className="bg-red-100 text-red-700 text-xs px-2 py-1 rounded font-bold">Acción Requerida</span>
+              </div>
+              <table className="w-full text-left text-sm">
+                <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
+                  <tr><th className="p-4">Talento</th><th className="p-4 text-center">Prod.</th><th className="p-4 text-center">Satisf.</th><th className="p-4">Acción</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {EMPLOYEES.filter(e => e.cat === 'risk').map(e => (
+                    <tr key={e.id} className="hover:bg-gray-50">
+                      <td className="p-4 font-bold text-slate-700">{e.name} <span className="text-gray-400 font-normal text-xs">| {e.dept}</span></td>
+                      <td className="p-4 text-center text-blue-600 font-bold">{e.prod}%</td>
+                      <td className="p-4 text-center text-red-500 font-bold">{e.feed}</td>
+                      <td className="p-4"><button onClick={() => handleStayInterview(e)} className="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold hover:bg-blue-700">Stay Interview</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+          </main>
+
+          <Modal isOpen={modal.open} onClose={() => setModal({...modal, open:false})} title={modal.title}>
+            {modal.content}
+          </Modal>
+
+        </div>
+      );
+    };
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
